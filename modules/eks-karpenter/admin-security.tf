@@ -12,7 +12,8 @@ resource "kubectl_manifest" "admin_ip_whitelist" {
       labels:
         app.kubernetes.io/managed-by: terraform
     spec:
-      ipWhiteList:
+      # Traefik v3 name (ipWhiteList is a deprecated alias)
+      ipAllowList:
         sourceRange:
 %{for ip in local.allowed_ips~}
           - "${ip}"

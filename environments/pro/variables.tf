@@ -103,3 +103,36 @@ variable "enable_github_actions_access" {
 }
 
 
+
+###############################################################################
+# Cluster, IAM and networking options (defaults keep existing behaviour unless noted)
+###############################################################################
+variable "cluster_version" {
+  type        = string
+  description = "Kubernetes version for the EKS cluster (1.33 left standard support in July 2026)"
+  default     = "1.34"
+}
+
+variable "iam_name_prefix" {
+  type        = string
+  description = "Prefix for account-global IAM names (users, roles, policies). Use a unique value per environment when environments share an AWS account. Empty keeps the original names."
+  default     = ""
+}
+
+variable "single_nat_gateway" {
+  type        = bool
+  description = "One shared NAT gateway (cheaper) when true; one NAT gateway per AZ when false (production)"
+  default     = true
+}
+
+variable "karpenter_ami_alias" {
+  type        = string
+  description = "Karpenter AMI alias, e.g. bottlerocket@latest or a pinned bottlerocket@v1.x.y"
+  default     = "bottlerocket@latest"
+}
+
+variable "eks_admin_trusted_principal_arns" {
+  type        = list(string)
+  description = "Extra IAM user or role ARNs allowed to assume the EKS admin role (the manager user is always trusted)"
+  default     = []
+}

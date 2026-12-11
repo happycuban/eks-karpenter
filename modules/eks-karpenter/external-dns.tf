@@ -15,8 +15,9 @@ resource "aws_iam_policy" "external_dns" {
         Action = [
           "route53:ChangeResourceRecordSets"
         ]
+        # Least privilege: only the hosted zone this cluster manages
         Resource = [
-          "arn:aws:route53:::hostedzone/*"
+          "arn:aws:route53:::hostedzone/${var.hosted_zone_id}"
         ]
       },
       {

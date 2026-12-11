@@ -19,7 +19,10 @@ packer_cache/
 
 # Ignore Terraform configuration directories
 .terraform/
-.terraform.lock.hcl
+# .terraform.lock.hcl is intentionally NOT ignored: commit it so provider versions are reproducible
+# Saved plan files can contain sensitive values
+*.tfplan
+tfplan
 .env
 
 #Sensitive Info

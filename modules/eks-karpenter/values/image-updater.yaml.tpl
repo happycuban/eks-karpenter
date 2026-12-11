@@ -1,4 +1,6 @@
 ---
+# NOTE: auth.sh calls the AWS CLI inside the updater container. This is unverified for chart 0.12.3
+# (the image may not ship aws). Confirm with `kubectl -n argocd exec deploy/... -- which aws` before relying on it.
 serviceAccount:
   name: argocd-image-updater
 

@@ -1,52 +1,49 @@
+###############################################################################
+# EKS admin role and the manager user that may assume it
+###############################################################################
 resource "aws_iam_role" "eks_admin" {
-  name = var.eks_admin_role_name
+  name = "${local.iam_prefix}${var.eks_admin_role_name}"
 
-  assume_role_policy = <<POLICY
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": "sts:AssumeRole",
-      "Principal": {
-        "AWS": [
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root",
-          "${data.aws_caller_identity.current.arn}"
-        ]
+  # Trust only named principals. The previous trust used the whole account root plus the caller ARN,
+  # which allowed any principal with sts:AssumeRole permission to escalate, and an assumed-role
+  # session ARN (e.g. from SSO) is not a valid IAM principal.
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = "sts:AssumeRole"
+        Principal = {
+          AWS = concat([aws_iam_user.manager.arn], var.eks_admin_trusted_principal_arns)
+        }
       }
-    }
-  ]
-}
-POLICY
+    ]
+  })
 }
 
 resource "aws_iam_policy" "eks_admin" {
-  name = "AmazonEKSAdminPolicy"
+  name = "${local.iam_prefix}AmazonEKSAdminPolicy"
 
-  policy = <<POLICY
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Action": [
-                "eks:*"
-            ],
-            "Resource": "*"
-        },
-        {
-            "Effect": "Allow",
-            "Action": "iam:PassRole",
-            "Resource": "*",
-            "Condition": {
-                "StringEquals": {
-                    "iam:PassedToService": "eks.amazonaws.com"
-                }
-            }
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["eks:*"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "iam:PassedToService" = "eks.amazonaws.com"
+          }
         }
+      }
     ]
-}
-POLICY
+  })
 }
 
 resource "aws_iam_role_policy_attachment" "eks_admin" {
@@ -55,36 +52,25 @@ resource "aws_iam_role_policy_attachment" "eks_admin" {
 }
 
 resource "aws_iam_user" "manager" {
-  name = var.manager_user_name
+  name = "${local.iam_prefix}${var.manager_user_name}"
 }
 
 resource "aws_iam_policy" "eks_assume_admin" {
-  name = "AmazonEKSAssumeAdminPolicy"
+  name = "${local.iam_prefix}AmazonEKSAssumeAdminPolicy"
 
-  policy = <<POLICY
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Action": [
-                "sts:AssumeRole"
-            ],
-            "Resource": "${aws_iam_role.eks_admin.arn}"
-        }
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole"]
+        Resource = aws_iam_role.eks_admin.arn
+      }
     ]
-}
-POLICY
+  })
 }
 
 resource "aws_iam_user_policy_attachment" "manager" {
   user       = aws_iam_user.manager.name
   policy_arn = aws_iam_policy.eks_assume_admin.arn
-}
-
-# Best practice: use IAM roles due to temporary credentials
-resource "aws_eks_access_entry" "manager" {
-  cluster_name      = module.eks.cluster_name
-  principal_arn     = aws_iam_role.eks_admin.arn
-  kubernetes_groups = ["my-admin"]
 }

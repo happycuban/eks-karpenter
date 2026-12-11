@@ -1,10 +1,6 @@
 ###############################################################################
 # Required Providers (no provider configuration in modules)
 ###############################################################################
-provider "aws" {
-  region = var.region
-}
-
 terraform {
   required_version = ">= 1.0"
 

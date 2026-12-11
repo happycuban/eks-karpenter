@@ -15,13 +15,13 @@ data "aws_iam_policy_document" "aws_lbc" {
 }
 
 resource "aws_iam_role" "aws_lbc" {
-  name               = "example-${module.eks.cluster_name}-lbc"
+  name               = "${module.eks.cluster_name}-aws-load-balancer-controller"
   assume_role_policy = data.aws_iam_policy_document.aws_lbc.json
 }
 
 resource "aws_iam_policy" "aws_lbc" {
   policy = file("${path.module}/iam/AWSLoadBalancerController.json")
-  name   = "AWSLoadBalancerController"
+  name   = "${local.iam_prefix}AWSLoadBalancerController"
 }
 
 resource "aws_iam_role_policy_attachment" "aws_lbc" {
@@ -53,7 +53,7 @@ resource "helm_release" "aws_lbc" {
       value = "aws-load-balancer-controller"
       }, {
       name  = "replicaCount"
-      value = 1
+      value = 2
       }, {
       name  = "resources.requests.cpu"
       value = "100m"

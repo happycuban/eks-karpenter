@@ -27,12 +27,25 @@ tasks:
 
   validate-terraform:
     silent: true
-    desc: "Validate Terraform configuration in all environments"
+    desc: "Validate Terraform configuration in all roots (formatting, global roots, environments)"
     cmds:
       - echo "🔍 Validating Terraform configurations..."
+      - terraform fmt -check -recursive
+      - for: ["global/create-bucket", "global/github-oidc", "global/repos-ecr"]
+        task: validate-terraform-dir
+        vars: {DIR: "{{.ITEM}}"}
       - for: ["dev", "pro"]
         task: validate-terraform-env
         vars: {ENV: "{{.ITEM}}"}
+
+  validate-terraform-dir:
+    silent: true
+    desc: "Validate one Terraform root directory without a remote backend"
+    dir: "{{.DIR}}"
+    cmds:
+      - echo "Validating {{.DIR}}..."
+      - terraform init -backend=false -input=false
+      - terraform validate
 
   validate-terraform-env:
     silent: true
@@ -83,11 +96,13 @@ tasks:
     cmds:
       - task: init-terraform
         vars: {ENV: "{{.ENV | default .DEFAULT_ENV}}"}
-      - terraform plan
+      # Save the plan and apply that exact file, so what you reviewed is what gets applied
+      - terraform plan -input=false -out=tfplan
       - |
-        echo "Press Enter to continue with apply or Ctrl+C to cancel..."
+        echo "Review the plan above. Press Enter to apply it, or Ctrl+C to cancel..."
         read
-      - terraform apply
+      - terraform apply -input=false tfplan
+      - rm -f tfplan
       - task: update-kubeconfig
 
   update-kubeconfig:

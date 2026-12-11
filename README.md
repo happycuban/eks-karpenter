@@ -142,7 +142,7 @@ Internet → Single AWS ALB → Traefik → Internal Services
 - **Automatic HTTPS**: HTTP to HTTPS redirect middleware for all services
 - **Service Examples**: 
   - ArgoCD: `https://argocd.happycuban-example.dk`
-  - Traefik Dashboard: `https://traefik.happycuban-example.dk`
+  - Traefik Dashboard: `https://traefik-dashboard.happycuban-example.dk/dashboard` (IP-restricted)
   - Future services: `https://service-name.happycuban-example.dk`
 - **ExternalDNS**: Manages DNS records only for the main Traefik load balancer
 

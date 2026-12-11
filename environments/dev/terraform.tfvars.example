@@ -87,3 +87,16 @@ github_actions_role_name     = "github-actions"
 # - ArgoCD: https://argocd.yourdomain.com
 # - Traefik Dashboard: https://traefik.yourdomain.com/dashboard
 ###############################################################################
+
+###############################################################################
+# Cluster, IAM and networking options
+###############################################################################
+cluster_version     = "1.34"  # EKS 1.33 left standard support in July 2026
+iam_name_prefix     = "dev"   # Unique per environment if dev and pro share an AWS account
+single_nat_gateway  = true    # Cheaper: one NAT gateway (no AZ redundancy)
+karpenter_ami_alias = "bottlerocket@latest" # Or pin, e.g. "bottlerocket@v1.x.y"
+
+# Extra IAM user/role ARNs allowed to assume the EKS admin role (the manager user is always trusted)
+eks_admin_trusted_principal_arns = [
+  # "arn:aws:iam::123456789012:user/your-admin-user",
+]
