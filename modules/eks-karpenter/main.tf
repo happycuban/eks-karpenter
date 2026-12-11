@@ -4,18 +4,34 @@
 locals {
   # Combine base IPs from module with additional environment-specific IPs
   allowed_ips = concat(var.base_allowed_ips, var.additional_allowed_ips)
+
+  # Optional prefix for account-global IAM names (users, roles, policies). Empty keeps the
+  # historical names; set iam_name_prefix per environment when dev and pro share an account.
+  iam_prefix = var.iam_name_prefix == "" ? "" : "${var.iam_name_prefix}-"
+
+  # First three AZs in alphabetical order. For regions where ${region}a/b/c are available this
+  # yields exactly the same list as before, so existing subnets are not replaced.
+  azs = slice(sort(data.aws_availability_zones.available.names), 0, 3)
 }
 
 ###############################################################################
 # VPC
 ###############################################################################
 resource "aws_eip" "nat" {
+  # One shared EIP for the single NAT gateway. Multi-NAT mode lets the VPC module allocate EIPs.
+  count  = var.single_nat_gateway ? 1 : 0
   domain = "vpc"
 
   tags = {
     Name = var.env
     Env  = var.env
   }
+}
+
+# Keeps the existing EIP in state when it became count-indexed.
+moved {
+  from = aws_eip.nat
+  to   = aws_eip.nat[0]
 }
 
 module "vpc" {
@@ -25,18 +41,21 @@ module "vpc" {
   name = "${var.env}-vpc"
   cidr = "10.0.0.0/16"
 
-  azs             = ["${var.region}a", "${var.region}b", "${var.region}c"]
+  azs             = local.azs
   private_subnets = var.private_subnets
   public_subnets  = var.public_subnets
   intra_subnets   = var.intra_subnets
 
-  enable_dns_hostnames   = true
-  enable_dns_support     = true
-  single_nat_gateway     = true
-  enable_nat_gateway     = true
-  reuse_nat_ips          = true
-  one_nat_gateway_per_az = false
-  external_nat_ip_ids    = [aws_eip.nat.id]
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+  enable_nat_gateway   = true
+
+  # single_nat_gateway = cheapest, but an AZ outage removes egress for the whole cluster.
+  # Set false (one NAT per AZ) for production.
+  single_nat_gateway     = var.single_nat_gateway
+  one_nat_gateway_per_az = !var.single_nat_gateway
+  reuse_nat_ips          = var.single_nat_gateway
+  external_nat_ip_ids    = var.single_nat_gateway ? [aws_eip.nat[0].id] : []
 
   map_public_ip_on_launch = true
 
@@ -60,41 +79,16 @@ module "vpc" {
 ###############################################################################
 # EKS
 ###############################################################################
-resource "aws_iam_role" "eks_role" {
-  name = "${var.env}-${var.cluster_name}-eks-role"
-
-  assume_role_policy = <<POLICY
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": "sts:AssumeRole",
-      "Principal": {
-        "Service": "eks.amazonaws.com"
-      }
-    }
-  ]
-}
-POLICY
-}
-
-resource "aws_iam_role_policy_attachment" "eks_cluster_policy" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-  role       = aws_iam_role.eks_role.name
-}
-
-resource "aws_iam_role_policy_attachment" "eks_service_policy" {
-  role       = aws_iam_role.eks_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSServicePolicy"
-}
-
+# The cluster IAM role is created by the terraform-aws-eks module (create_iam_role defaults to true),
+# which also attaches AmazonEKSClusterPolicy. The previous standalone role was never used by the
+# cluster and AmazonEKSServicePolicy is legacy, so it was removed.
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "20.37.2"
 
-  cluster_name    = var.cluster_name
-  cluster_version = "1.33"
+  cluster_name = var.cluster_name
+  # Kubernetes 1.33 left standard support in July 2026. Default is 1.34; see AGENTS.md before upgrading.
+  cluster_version = var.cluster_version
 
   cluster_endpoint_public_access       = true
   cluster_endpoint_public_access_cidrs = var.restrict_cluster_access ? local.allowed_ips : ["0.0.0.0/0"]
@@ -113,8 +107,6 @@ module "eks" {
   vpc_id                   = module.vpc.vpc_id
   subnet_ids               = module.vpc.private_subnets
   control_plane_subnet_ids = module.vpc.intra_subnets
-
-  iam_role_arn = aws_iam_role.eks_role.arn
 
   eks_managed_node_groups = {
     karpenter = {
@@ -150,9 +142,9 @@ module "eks" {
 
   # Grant access to both GitHub Actions and maintain personal cluster creator access
   access_entries = merge({
-    # Ensure personal account always has cluster admin access regardless of who runs Terraform
+    # Cluster admin via the eks-admin role (assumed by the manager user and trusted principals)
     cluster_creator = {
-      principal_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.eks_admin_role_name}"
+      principal_arn = aws_iam_role.eks_admin.arn
       type          = "STANDARD"
       policy_associations = {
         admin = {
@@ -192,8 +184,6 @@ module "eks" {
     # (i.e. - at most, only one security group should have this tag in your account)
     "karpenter.sh/discovery" = var.cluster_name
   }
-
-  depends_on = [aws_iam_role_policy_attachment.eks_cluster_policy]
 }
 
 
@@ -241,7 +231,6 @@ resource "helm_release" "karpenter" {
   repository = "oci://public.ecr.aws/karpenter"
   chart      = "karpenter"
   version    = "1.8.1"
-  wait       = false
 
   # Don't specify credentials - let helm provider use system credentials
   repository_username = data.aws_ecrpublic_authorization_token.token.user_name
@@ -252,6 +241,15 @@ resource "helm_release" "karpenter" {
     nodeSelector:
       karpenter.sh/controller: 'true'
     dnsPolicy: Default
+    # Two replicas for controller high availability (AWS EKS best practice)
+    replicas: 2
+    controller:
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          memory: 1Gi
     serviceAccount:
       name: ${module.karpenter.service_account}
     settings:
@@ -265,6 +263,7 @@ resource "helm_release" "karpenter" {
 
   # Idempotent behavior: If release exists, this will upgrade it
   # If it doesn't exist, this will install it
+  # Note: atomic implies waiting for the release, so no separate wait flag is set.
   atomic          = true
   cleanup_on_fail = true
 }
@@ -303,6 +302,9 @@ resource "kubectl_manifest" "karpenter_node_pool" {
               operator: In
               values: ["amd64"]
           taints: []
+          # Forced node rotation (Karpenter default is 720h). Rotation picks up patched AMIs
+          # and avoids long-lived nodes. Expiration bypasses disruption budgets by design.
+          expireAfter: 720h
       limits:
         cpu: 1000
       disruption:
@@ -329,7 +331,9 @@ resource "kubectl_manifest" "karpenter_node_class" {
       name: default
     spec:
       amiSelectorTerms:
-        - alias: bottlerocket@latest
+        # Default bottlerocket@latest follows every AMI release (drift). Pin a version
+        # (e.g. bottlerocket@v1.x.y) per environment when you need reproducible nodes.
+        - alias: ${var.karpenter_ami_alias}
       role: ${module.karpenter.node_iam_role_name}
       subnetSelectorTerms:
         - tags:

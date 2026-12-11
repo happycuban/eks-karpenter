@@ -1,64 +1,28 @@
-provider "aws" {
-  region = var.region
-}
-
-provider "aws" {
-  region = "us-east-1"
-  alias  = "virginia"
-}
-
-provider "helm" {
-  kubernetes = {
-    host                   = module.eks.cluster_endpoint
-    cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
-    # token                  = data.aws_eks_cluster_auth.eks.token
-    exec = {
-      api_version = "client.authentication.k8s.io/v1beta1"
-      command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.region]
-    }
-  }
-}
-
-provider "kubectl" {
-  apply_retry_count      = 5
-  alias                  = "alekc"
-  host                   = module.eks.cluster_endpoint
-  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
-  load_config_file       = false
-  # token                  = data.aws_eks_cluster_auth.eks.token
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.region]
-  }
-}
-
-provider "kubernetes" {
-  host                   = module.eks.cluster_endpoint
-  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
-  # token                  = data.aws_eks_cluster_auth.eks.token
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.region]
-  }
-}
-
+###############################################################################
+# Required Providers (no provider configuration in this module)
+#
+# Provider blocks live in the calling root (environments/<env>/providers.tf) and are passed
+# down implicitly (aws, helm, kubectl default, kubernetes) or explicitly (aws.virginia,
+# kubectl.alekc). This follows HashiCorp's guidance that modules should not configure providers.
+###############################################################################
 terraform {
-
   required_providers {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 5.53"
+      # Used for ECR Public auth, which must be queried in us-east-1
+      configuration_aliases = [aws.virginia]
     }
-    #kubectl = {
-    # source  = "gavinbunney/kubectl"
-    #  version = "~> 1.19"
-    #}
+    helm = {
+      # Helm provider v3 attribute syntax (`kubernetes = {...}`, `set = [...]`) is used below
+      source  = "hashicorp/helm"
+      version = "~> 3.1"
+    }
     kubectl = {
       source  = "alekc/kubectl"
       version = ">= 2.1.3"
+      # Alias used for the Karpenter NodePool/EC2NodeClass and Traefik/Argo CRD manifests
+      configuration_aliases = [kubectl.alekc]
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"

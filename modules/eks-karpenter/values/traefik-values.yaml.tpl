@@ -1,7 +1,4 @@
 # helm install traefik traefik/traefik --namespace=kube-system --values=traefik-values.yaml
-additionalArguments:
-  - --serversTransport.insecureSkipVerify=true
-
 deployment:
   enabled: true
   replicas: 2

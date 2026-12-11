@@ -13,7 +13,7 @@ variable "region" {
 
 variable "env" {
   type        = string
-  description = "Environment name (dev, staging, prod)"
+  description = "Environment short name, one of: dev, sta (staging), pro (production), tes (test)"
 
   validation {
     condition     = contains(["dev", "sta", "pro", "tes"], var.env)
@@ -142,7 +142,7 @@ variable "domain_name" {
 }
 
 variable "subject_alternative_names" {
-  description = "(Optional) FQDN to create the certificate for Traefik and Route53 record"
+  description = "Subject alternative name (wildcard FQDN, e.g. *.example.com) for the Traefik/cert-manager certificate and its Route53 record"
   type        = string
 }
 
@@ -183,3 +183,49 @@ variable "enable_github_actions_access" {
   default     = false
 }
 
+
+###############################################################################
+# Cluster, networking and node options
+###############################################################################
+variable "cluster_version" {
+  type        = string
+  description = "Kubernetes version for the EKS control plane and node group"
+  default     = "1.34"
+
+  validation {
+    condition     = can(regex("^1\\.[0-9]+$", var.cluster_version))
+    error_message = "cluster_version must look like \"1.34\"."
+  }
+}
+
+variable "single_nat_gateway" {
+  type        = bool
+  description = "Use one shared NAT gateway (cheaper, no AZ redundancy). Set false for one NAT gateway per AZ in production."
+  default     = true
+}
+
+variable "karpenter_ami_alias" {
+  type        = string
+  description = "Karpenter EC2NodeClass AMI alias, e.g. bottlerocket@latest (drifts with each AMI release) or bottlerocket@v1.x.y (pinned)"
+  default     = "bottlerocket@latest"
+}
+
+###############################################################################
+# IAM naming and trust
+###############################################################################
+variable "iam_name_prefix" {
+  type        = string
+  description = "Optional prefix for account-global IAM names (users, roles, policies). Set a unique value per environment (e.g. dev, pro) when environments share an AWS account. Empty keeps the original names."
+  default     = ""
+
+  validation {
+    condition     = can(regex("^$|^[a-zA-Z0-9][a-zA-Z0-9-]{0,20}$", var.iam_name_prefix))
+    error_message = "iam_name_prefix must be empty or up to 21 letters, digits or hyphens, starting with a letter or digit."
+  }
+}
+
+variable "eks_admin_trusted_principal_arns" {
+  type        = list(string)
+  description = "Additional IAM principal ARNs (users or roles, not assumed-role session ARNs) allowed to assume the EKS admin role. The manager user is always trusted."
+  default     = []
+}

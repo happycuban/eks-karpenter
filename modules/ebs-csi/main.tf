@@ -82,7 +82,7 @@ data "aws_caller_identity" "current" {}
 
 data "aws_eks_addon_version" "ebs_csi" {
   addon_name         = "aws-ebs-csi-driver"
-  kubernetes_version = "1.33"
+  kubernetes_version = var.kubernetes_version
   most_recent        = true
 }
 

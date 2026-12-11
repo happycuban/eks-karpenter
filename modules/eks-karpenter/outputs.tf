@@ -52,7 +52,7 @@ output "eks_cluster_info" {
         Karpenter Node Role                    ${module.karpenter.node_iam_role_arn}
 
 ############################# HELM RELEASES & ADDONS ####################################
-        Karpenter Version                      1.8.0 (Deployed via Helm)
+        Karpenter Version                      1.8.1 (Deployed via Helm)
         AWS Load Balancer Controller Version  1.13.4 (Deployed via Helm)
         ExternalDNS Version                    1.15.0 (Deployed via Helm)
         Traefik Version                        34.4.1 (Deployed via Helm)
@@ -75,8 +75,8 @@ output "eks_cluster_info" {
 ############################# ACCESS & SECURITY #########################################
         Pod Identity Agent                     Enabled (for secure AWS access)
         GitHub Actions Access                  ${var.enable_github_actions_access ? var.github_actions_role_name : "disabled"}
-        Manager Role                           ${var.eks_admin_role_name}
-        Developer User                         eks-developer
+        Manager Role                           ${aws_iam_role.eks_admin.name}
+        Developer User                         ${aws_iam_user.developer.name}
 
 ############################# USAGE EXAMPLES #############################################
         

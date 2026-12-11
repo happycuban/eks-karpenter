@@ -1,20 +1,6 @@
 ###############################################################################
 # Data Sources
 ###############################################################################
-data "aws_eks_cluster" "eks" {
-  name = var.cluster_name
-  depends_on = [
-    module.eks
-  ]
-}
-
-data "aws_eks_cluster_auth" "eks" {
-  name = var.cluster_name
-  depends_on = [
-    module.eks
-  ]
-}
-
 ###############################################################################
 # INSTALL TRAEFIK USING HELM
 ###############################################################################
@@ -90,10 +76,6 @@ resource "kubectl_manifest" "traefik-dashboard" {
   ]
 }
 
-data "aws_route53_zone" "selected" {
-  zone_id = var.hosted_zone_id
-}
-
 resource "helm_release" "cert_manager" {
   name = "cert-manager"
 
@@ -130,7 +112,7 @@ resource "helm_release" "cert_manager" {
 # AWS ROUTE53 IAM POLICY FOR CERT-MANAGER DNS-01 CHALLENGE
 ###############################################################################
 resource "aws_iam_policy" "cert_manager_route53" {
-  name        = "cert-manager-route53"
+  name        = "${local.iam_prefix}cert-manager-route53"
   description = "IAM policy for Cert Manager to use Route53 for DNS-01 challenges"
 
   policy = jsonencode({
@@ -144,7 +126,7 @@ resource "aws_iam_policy" "cert_manager_route53" {
       {
         Effect   = "Allow"
         Action   = ["route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets"]
-        Resource = "arn:aws:route53:::hostedzone/*"
+        Resource = "arn:aws:route53:::hostedzone/${var.hosted_zone_id}"
       },
       {
         Effect   = "Allow"

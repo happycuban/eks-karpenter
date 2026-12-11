@@ -71,26 +71,12 @@ variable "storage_type" {
   }
 }
 
+
 ###############################################################################
-# Kubectl Provider Configuration
+# Addon compatibility
 ###############################################################################
-variable "cluster_endpoint" {
+variable "kubernetes_version" {
   type        = string
-  description = "EKS cluster endpoint for kubectl provider"
-
-  validation {
-    condition     = can(regex("^https://", var.cluster_endpoint))
-    error_message = "Cluster endpoint must be a valid HTTPS URL."
-  }
-}
-
-variable "cluster_certificate_authority_data" {
-  type        = string
-  description = "Base64 encoded certificate authority data for EKS cluster"
-  sensitive   = true
-
-  validation {
-    condition     = can(base64decode(var.cluster_certificate_authority_data))
-    error_message = "Certificate authority data must be valid base64 encoded data."
-  }
+  description = "Kubernetes version of the cluster; used to select a compatible aws-ebs-csi-driver addon version"
+  default     = "1.34"
 }
