@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/happycuban/eks-karpenter/compare/v1.2.0...v1.2.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **infra:** harden EKS stack, unify provider config, and fix IAM/ECR bugs ([d797819](https://github.com/happycuban/eks-karpenter/commit/d797819812163a841775500e8866ccb239c543b3))
+
 # [1.2.0](https://github.com/happycuban/eks-karpenter/compare/v1.1.1...v1.2.0) (2026-05-06)
 
 
